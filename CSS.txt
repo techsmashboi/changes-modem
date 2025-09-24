@@ -1,0 +1,144 @@
+from flask import Flask, render_template_string, request, redirect
+import requests
+
+app = Flask(__name__)
+
+HTML = '''
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Change Modem Form</title>
+</head>
+<body>
+  <h2>Change Modem Form</h2>
+  <form method="POST" enctype="multipart/form-data">
+    <label for="technician_name">Technician Name:</label><br />
+    <input type="text" id="technician_name" name="technician_name" required /><br /><br />
+
+    <label for="municipality">Municipality:</label><br />
+    <select id="municipality" name="municipality" required>
+      <option value="" disabled selected>Select municipality</option>
+      <option value="TAGAYTAY">TAGAYTAY</option>
+      <option value="AMADEO">AMADEO</option>
+      <option value="INDANG">INDANG</option>
+      <option value="MENDEZ">MENDEZ</option>
+      <option value="ALFONSO">ALFONSO</option>
+      <option value="GENERAL EMILIO AGUINALDO">GENERAL EMILIO AGUINALDO</option>
+      <option value="MARAGONDON">MARAGONDON</option>
+      <option value="MAGALLANES">MAGALLANES</option>
+    </select><br /><br />
+
+    <label for="account_number">Account Number (13 digits):</label><br />
+    <input type="text" id="account_number" name="account_number" pattern="\\d{13}" title="13 digit account number" required /><br /><br />
+
+    <label for="account_name">Account Name:</label><br />
+    <input type="text" id="account_name" name="account_name" required /><br /><br />
+
+    <fieldset>
+      <legend>Old Modem</legend>
+      <label for="old_serial_number">Old Serial Number:</label><br />
+      <input type="text" id="old_serial_number" name="old_serial_number" /><br /><br />
+
+      <label for="old_mac_address">Old MAC Address:</label><br />
+      <input type="text" id="old_mac_address" name="old_mac_address" /><br /><br />
+
+      <label for="old_modem_brand">Old Modem Brand:</label><br />
+      <select id="old_modem_brand" name="old_modem_brand">
+        <option value="" disabled selected>Select brand</option>
+        <option value="ZTE">ZTE</option>
+        <option value="HUAWEI">HUAWEI</option>
+        <option value="SERCOM">SERCOM</option>
+        <option value="CISCO">CISCO</option>
+        <option value="SKYWORTH">SKYWORTH</option>
+        <option value="YOTC">YOTC</option>
+      </select><br /><br />
+    </fieldset>
+
+    <fieldset>
+      <legend>New Modem</legend>
+      <label for="new_serial_number">New Serial Number:</label><br />
+      <input type="text" id="new_serial_number" name="new_serial_number" /><br /><br />
+
+      <label for="new_mac_address">New MAC Address:</label><br />
+      <input type="text" id="new_mac_address" name="new_mac_address" /><br /><br />
+
+      <label for="new_modem_brand">New Modem Brand:</label><br />
+      <select id="new_modem_brand" name="new_modem_brand">
+        <option value="" disabled selected>Select brand</option>
+        <option value="ZTE">ZTE</option>
+        <option value="HUAWEI">HUAWEI</option>
+        <option value="SERCOM">SERCOM</option>
+        <option value="CISCO">CISCO</option>
+        <option value="SKYWORTH">SKYWORTH</option>
+        <option value="YOTC">YOTC</option>
+      </select><br /><br />
+    </fieldset>
+
+    <label for="sar_form">Upload SAR Form:</label><br />
+    <input type="file" id="sar_form" name="sar_form" accept=".pdf,.jpg,.jpeg,.png" required /><br /><br />
+
+    <label for="pulled_out_form">Upload Pulled Out Form:</label><br />
+    <input type="file" id="pulled_out_form" name="pulled_out_form" accept=".pdf,.jpg,.jpeg,.png" required /><br /><br />
+
+    <label for="old_serial_pic">Upload Picture of Old Serial Number:</label><br />
+    <input type="file" id="old_serial_pic" name="old_serial_pic" accept=".jpg,.jpeg,.png" required /><br /><br />
+
+    <label for="new_serial_pic">Upload Picture of New Serial Number:</label><br />
+    <input type="file" id="new_serial_pic" name="new_serial_pic" accept=".jpg,.jpeg,.png" required /><br /><br />
+
+    <button type="submit">Submit</button>
+  </form>
+</body>
+</html>
+'''
+
+GOOGLE_SHEET_URL = "https://script.google.com/macros/s/AKfycbw158Cct35-YP2cz8cDLfRZGSv-PDL4LIwYZ4zSlElJrDjPerSwBQ7mvFdE89Ak0kfP/exec"
+
+def encode_file_to_base64(file_storage):
+    import base64
+    file_content = file_storage.read()
+    return base64.b64encode(file_content).decode('utf-8')
+
+@app.route('/', methods=['GET', 'POST'])
+def form():
+    if request.method == 'POST':
+        data = {
+            "technician_name": request.form.get("technician_name"),
+            "municipality": request.form.get("municipality"),
+            "account_number": request.form.get("account_number"),
+            "account_name": request.form.get("account_name"),
+            "old_serial_number": request.form.get("old_serial_number"),
+            "old_mac_address": request.form.get("old_mac_address"),
+            "old_modem_brand": request.form.get("old_modem_brand"),
+            "new_serial_number": request.form.get("new_serial_number"),
+            "new_mac_address": request.form.get("new_mac_address"),
+            "new_modem_brand": request.form.get("new_modem_brand"),
+        }
+
+        # Encode uploaded files as base64 strings
+        files = {}
+        for key in ["sar_form", "pulled_out_form", "old_serial_pic", "new_serial_pic"]:
+            file = request.files.get(key)
+            if file:
+                files[key] = encode_file_to_base64(file)
+            else:
+                files[key] = ""
+
+        payload = {**data, **files}
+
+        # Send data to Google Sheets via the Apps Script URL
+        try:
+            response = requests.post(GOOGLE_SHEET_URL, json=payload, timeout=10)
+            if response.status_code == 200:
+                return "<h3>Form submitted successfully!</h3><a href='/'>Submit another</a>"
+            else:
+                return f"<h3>Failed to submit form. Status code: {response.status_code}</h3><a href='/'>Try again</a>"
+        except Exception as e:
+            return f"<h3>Error submitting form: {e}</h3><a href='/'>Try again</a>"
+
+    return render_template_string(HTML)
+
+if __name__ == '__main__':
+    app.run(debug=True)
